@@ -39,7 +39,7 @@ enum HAL {
         AudioObjectPropertyAddress(mSelector: sel, mScope: scope, mElement: element)
     }
 
-    static func get<T>(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, _ fallback: T) -> T {
+    static func get<T: BitwiseCopyable>(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, _ fallback: T) -> T {
         var a = address(sel, scope), v = fallback, size = UInt32(MemoryLayout<T>.size)
         return AudioObjectGetPropertyData(obj, &a, 0, nil, &size, &v) == noErr ? v : fallback
     }
@@ -101,6 +101,9 @@ final class InputCapture {
     private var proc: AudioDeviceIOProcID?
     private var rateListener: AudioObjectPropertyListenerBlock?
     var running: Bool { proc != nil }
+    /// Called on the main queue when the device's sample rate changes. The owner restarts the capture
+    /// (stopping its analysis first), so the feed is never reconfigured while it is being read.
+    var onRateChange: (() -> Void)?
     /// OSStatus of switching off the output streams (0 = done; also 0 when the device has none).
     private(set) var streamUsageStatus: OSStatus = 0
 
@@ -119,10 +122,7 @@ final class InputCapture {
         proc = id; device = dev; channel = ch
         // the interface's rate changed (Logic, Audio MIDI Setup): filters and decimation follow
         var a = HAL.address(kAudioDevicePropertyNominalSampleRate)
-        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            guard let self, let d = self.device else { return }
-            self.start(d, channel: self.channel)
-        }
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.onRateChange?() }
         AudioObjectAddPropertyListenerBlock(dev.id, &a, .main, block)
         rateListener = block
         return true

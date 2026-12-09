@@ -7,12 +7,12 @@ struct Reading: Equatable {
     var cents: Float = 0      // smoothed, what the needle shows
     var hz: Float = 0
     var active = false
-    var strobe: Float = 0     // strobe phase (moves at a speed proportional to the cents)
 }
 
 /// b-rig's TunerAnalyser: a 1536-sample window (~128 ms at 12 kHz), gate at -56 dBFS and 10 dB over the
 /// measured noise of the input, McLeod pitch method with clarity >= 0.85, light smoothing. Called at 60 Hz.
-final class Analyser {
+/// Used only on the analysis queue (and by the self-test), hence unchecked.
+final class Analyser: @unchecked Sendable {
     static let window = 1536
     static let gatePeak: Float = 0.0016
     static let minClarity: Float = 0.85
@@ -20,7 +20,7 @@ final class Analyser {
     static let floorCeiling: Float = 0.02   // -34 dBFS
 
     var reference: Float = 440
-    private(set) var hz: Float = 0, cents: Float = 0, shown: Float = 0, strobe: Float = 0
+    private(set) var hz: Float = 0, cents: Float = 0, shown: Float = 0
     private(set) var midi = -1
     private var lastValid = -Double.infinity
     private var floorPk: Float = 0
@@ -33,7 +33,6 @@ final class Analyser {
 
     /// One 60 Hz tick on the feed's newest samples. `written` = samples written so far.
     func tick(feed: OpaquePointer, written: Int, now: Double) -> Reading {
-        strobe += shown * 0.04
         if written >= Self.window {
             buf.withUnsafeMutableBufferPointer { tf_copy(feed, $0.baseAddress, Int32(Self.window), written) }
             _ = analyse(rate: tf_rate(feed), now: now)
@@ -43,7 +42,7 @@ final class Analyser {
 
     func reading(now: Double) -> Reading {
         let on = active(now: now)
-        return Reading(midi: midi, cents: shown, hz: hz, active: on, strobe: on ? strobe : 0)
+        return Reading(midi: midi, cents: shown, hz: hz, active: on)
     }
 
     /// Runs the analysis on `buf`. Returns true when a pitch was accepted.

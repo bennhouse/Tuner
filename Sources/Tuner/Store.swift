@@ -29,6 +29,13 @@ final class Store: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
+        // the interface's rate changed (Logic, Audio MIDI Setup): a clean restart, as for a new device
+        capture.onRateChange = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let dev = self.current else { return }
+                self.begin(dev, self.channel)
+            }
+        }
         _reference = Published(initialValue: d.object(forKey: Keys.reference) as? Int ?? 440)
         _onTop = Published(initialValue: d.bool(forKey: Keys.onTop))
         analyser.reference = Float(reference)
@@ -172,6 +179,6 @@ final class Store: ObservableObject {
         let midi = (oct + 1) * 12 + idx
         let c = Float(parts.count > 1 ? Double(parts[1]) ?? 0 : 0)
         let hz = Float(reference) * pow(2, (Float(midi - 69) + c / 100) / 12)
-        reading = Reading(midi: midi, cents: c, hz: hz, active: true, strobe: 3)
+        reading = Reading(midi: midi, cents: c, hz: hz, active: true)
     }
 }

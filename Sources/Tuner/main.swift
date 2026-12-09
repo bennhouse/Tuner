@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for w in NSApp.windows where w.canBecomeMain {
                 w.isMovableByWindowBackground = true
                 w.appearance = NSAppearance(named: .darkAqua)
-                w.backgroundColor = .black
+                w.backgroundColor = .matteWindow
             }
             MainActor.assumeIsolated { Store.shared.applyOnTop() }
         }

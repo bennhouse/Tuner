@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-// "Full Black" (Linee guida estetica.md): one black plane, hairlines, explicit greys, four text sizes.
+// "Studio Matte" (linee_guida_estetica_studio_matte.md): one dark, opaque plane of neutral greys
+// (R = G = B), white text, no system blue, 1 pt lines. Colour only for the tuning state, desaturated.
 /// The whole window is drawn at 1.5x the first design (the user asked for a 50% larger window).
 let K: CGFloat = 1.5
 
@@ -12,16 +13,48 @@ enum TypeScale {
     static let small: CGFloat = 11 * K
 }
 
+// MARK: Palette (the suite's Studio Matte tokens)
+
 extension Color {
-    static let quiet = Color.white.opacity(0.55)
-    static let soft = Color.white.opacity(0.68)
-    /// Needle colours: a full red and a green of the same contrast on black (6.5:1 and 6.6:1).
-    static let inTune = Color(red: 0x1F / 255, green: 0xA6 / 255, blue: 0x4D / 255)
-    static let offTune = Color(red: 0xFF / 255, green: 0x50 / 255, blue: 0x47 / 255)
+    /// Top bar, frame, side panels: the tuner's one plane.
+    static let window = Color(white: 0.09)
+    /// The one colour of every 1 pt line.
+    static let line = Color.white.opacity(0.09)
+    /// Buttons.
+    static let raised = Color(white: 0.165)
+    static let raisedHover = Color(white: 0.20)
+    /// Meter track (as a slider track).
+    static let track = Color.white.opacity(0.14)
+    /// Titles, main items, active values.
+    static let strong = Color(white: 0.94)
+    /// Secondary text, labels.
+    static let soft = Color(white: 0.68)
+    /// Secondary metadata, units.
+    static let quiet = Color(white: 0.44)
+    /// Functional states, desaturated: the needle and the cents.
+    static let inTune = Color(hex: 0x6BA38A)
+    static let offTune = Color(hex: 0xC96A63)
+
+    init(hex: UInt32) {
+        self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255, opacity: 1)
+    }
+}
+
+extension NSColor {
+    static let matteWindow = NSColor(white: 0.09, alpha: 1)
+}
+
+enum Motion {
+    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// Standard: (0.3, 0, 0.2, 1), 0.22 s. With Reduce Motion every animation is a 0.15 s fade.
+    static var standard: Animation { reduceMotion ? .easeInOut(duration: 0.15) : .timingCurve(0.3, 0, 0.2, 1, duration: 0.22) }
+    /// Pointer over a control.
+    static var hover: Animation { reduceMotion ? .easeInOut(duration: 0.15) : .easeOut(duration: 0.12) }
 }
 
 struct Hairline: View {
-    var body: some View { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+    var body: some View { Rectangle().fill(Color.line).frame(height: 1) }
 }
 
 /// Within ±3 cents, as b-rig.
@@ -52,9 +85,10 @@ struct ContentView: View {
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .padding(.top, -6 * K)                          // the note sits close under the traffic lights
-        .background(Color.black.ignoresSafeArea())
+        .background(Color.window.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .tint(.primary)
+        .tint(.white)
+        .focusEffectDisabled()
     }
 }
 
@@ -72,11 +106,11 @@ struct NoteView: View {
             Color.clear.frame(width: 18 * K, height: 1)
             Text(letter)
                 .font(.system(size: 46 * K, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.strong)
                 .contentTransition(.opacity)
             VStack(alignment: .leading, spacing: 0) {
                 Text("♯").font(.system(size: TypeScale.title, weight: .semibold)).opacity(sharp ? 1 : 0)
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color.strong)
                 Text(has ? "\(Notes.octave(reading.midi))" : " ")
                     .font(.system(size: TypeScale.body, weight: .medium).monospacedDigit())
                     .foregroundStyle(Color.quiet)
@@ -85,14 +119,14 @@ struct NoteView: View {
             .alignmentGuide(.firstTextBaseline) { d in d[.bottom] - 2 * K }
         }
         .opacity(reading.active ? 1 : (has ? 0.4 : (empty ? 0.25 : 0.4)))
-        .animation(.easeInOut(duration: 0.2), value: inTune(reading))
-        .animation(.easeInOut(duration: 0.4), value: reading.active)
+        .animation(Motion.standard, value: inTune(reading))
+        .animation(Motion.standard, value: reading.active)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(has ? "\(name) \(Notes.octave(reading.midi))" : "No note")
     }
 }
 
-/// -50...+50 cents: one hairline with a few ticks, and the needle (green in tune, red off).
+/// -50...+50 cents: one line with a few ticks, and the needle (matte green in tune, matte red off), flat.
 struct MeterView: View {
     let reading: Reading
 
@@ -101,7 +135,7 @@ struct MeterView: View {
             let y = size.height / 2
             let w = size.width
             let x = { (c: Float) -> CGFloat in w / 2 + CGFloat(max(-1, min(1, c / 50))) * (w / 2 - 2) }
-            ctx.fill(Path(CGRect(x: 0, y: y - 0.5, width: w, height: 1)), with: .color(.white.opacity(0.14)))
+            ctx.fill(Path(CGRect(x: 0, y: y - 0.5, width: w, height: 1)), with: .color(.track))
             // A tick every 10 cents (the wide window has room): 0 tall, the rest short and faint.
             for i in -5...5 {
                 let c = Float(i * 10)
@@ -113,9 +147,7 @@ struct MeterView: View {
             if reading.midi >= 0, reading.active {
                 let nx = x(reading.cents)
                 let needle = Path(roundedRect: CGRect(x: nx - 2.5, y: y - 13 * K, width: 5, height: 26 * K), cornerRadius: 2.5)
-                var glow = ctx
-                glow.addFilter(.shadow(color: stateColor(reading).opacity(0.55), radius: 6))
-                glow.fill(needle, with: .color(stateColor(reading)))
+                ctx.fill(needle, with: .color(stateColor(reading)))
             }
         }
         .accessibilityElement()
@@ -142,7 +174,7 @@ struct ReadoutRow: View {
         }
         .font(.system(size: TypeScale.body, weight: .medium).monospacedDigit())
         .lineLimit(1)
-        .animation(.easeInOut(duration: 0.25), value: reading.active)
+        .animation(Motion.standard, value: reading.active)
     }
 
     private var cents: String {
@@ -163,13 +195,21 @@ struct ReadoutRow: View {
 struct DeniedView: View {
     @State private var hover = false
     var body: some View {
-        VStack(spacing: 6 * K) {
+        VStack(spacing: 10 * K) {
             Text("Microphone access is off").font(.system(size: TypeScale.body, weight: .medium)).foregroundStyle(Color.soft)
-            Button("Open Privacy Settings") { Store.shared.openPrivacySettings() }
-                .buttonStyle(.plain)
-                .font(.system(size: TypeScale.body, weight: .semibold))
-                .foregroundStyle(hover ? Color.white : Color.white.opacity(0.92))
-                .onHover { hover = $0 }
+            // secondary button: raised, 1 pt line, strong text; raisedHover on hover
+            Button { Store.shared.openPrivacySettings() } label: {
+                Text("Open Privacy Settings")
+                    .font(.system(size: TypeScale.body, weight: .medium))
+                    .foregroundStyle(Color.strong)
+                    .padding(.horizontal, 12 * K)
+                    .frame(height: 28 * K)
+                    .background(RoundedRectangle(cornerRadius: 7 * K).fill(hover ? Color.raisedHover : Color.raised))
+                    .overlay(RoundedRectangle(cornerRadius: 7 * K).strokeBorder(Color.line, lineWidth: 1))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { h in withAnimation(Motion.hover) { hover = h } }
         }
     }
 }
@@ -212,8 +252,8 @@ struct FooterLabel: View {
     var body: some View {
         Text(text)
             .font(.system(size: TypeScale.small, weight: .medium).monospacedDigit())
-            .foregroundStyle(hover ? Color.soft : Color.quiet)
-            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+            .foregroundStyle(hover ? Color.strong : Color.soft)
+            .onHover { h in withAnimation(Motion.hover) { hover = h } }
     }
 }
 

@@ -22,6 +22,9 @@ Tiny chromatic tuner for the instrument input of an audio interface. Input only:
     scripts/build-app.sh          # build, sign, install in /Applications, launch
     NO_INSTALL=1 scripts/build-app.sh
 
+Signed with the hardened runtime; its one exception is the microphone (`Resources/Tuner.entitlements`).
+Not notarized: that needs a Developer ID certificate.
+
 ## Test hooks
 
     .build/release/Tuner --selftest      # whole chain on synthetic tones at 44.1/48/96 kHz
@@ -30,6 +33,7 @@ Tiny chromatic tuner for the instrument input of an audio interface. Input only:
     open -a Tuner --env TUNER_LOG=~/Library/Logs/Tuner-live.log   # device, level and reading every 0.5 s
 
 The icon comes from IconKit/Artwork (`scripts/make-icon.swift` only makes a placeholder when
-`Resources/AppIcon.icns` is missing).
+`Resources/AppIcon.icns` is missing). At 16 and 32 px it uses `icon-source-16/32.png`, copies with thicker
+strokes (IconKit/Artwork/thicken.swift), so the fork stays readable.
 
 Theme: the suite's "Studio Matte" (neutral matte greys, no system blue).

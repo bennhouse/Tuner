@@ -14,8 +14,18 @@ let master: CGImage = {
     return im
 }()
 
+/// Optional hand-tuned masters for the smallest sizes, next to SOURCE: <name>-16.png, <name>-32.png
+/// (Artwork/thicken.swift makes them: the symbol's dark strokes grown so they survive downscaling).
+func smallMaster(_ px: Int) -> CGImage? {
+    guard px <= 32 else { return nil }
+    let path = SOURCE.replacingOccurrences(of: ".png", with: "-\(px <= 16 ? 16 : 32).png")
+    guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
+    return CGImageSourceCreateImageAtIndex(src, 0, nil)
+}
+
 func resized(_ px: Int) -> CGImage {
     if px == master.width { return master }
+    let master = smallMaster(px) ?? master
     let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
                         space: CGColorSpace(name: CGColorSpace.sRGB)!,
                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

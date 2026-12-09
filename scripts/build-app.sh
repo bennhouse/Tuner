@@ -40,15 +40,16 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 
 ID="local.tuner.Tuner"
+ENT="Resources/Tuner.entitlements"   # hardened runtime + microphone
 KC="$PWD/signing/tuner.keychain-db"
 if [[ "${ADHOC:-0}" == "1" ]]; then
-    codesign --force --sign - --identifier "$ID" "$APP"
+    codesign --force --options runtime --entitlements "$ENT" --sign - --identifier "$ID" "$APP"
 elif [[ -f "$KC" ]]; then
     security unlock-keychain -p tuner "$KC"
     # codesign only finds identities in keychains on the search list: add ours for the duration.
     OLD=("${(@f)$(security list-keychains -d user | sed 's/^ *"//; s/"$//')}")
     security list-keychains -d user -s "${OLD[@]}" "$KC"
-    codesign --force --keychain "$KC" --sign "Tuner Local Signing" --identifier "$ID" "$APP" || STATUS=$?
+    codesign --force --options runtime --entitlements "$ENT" --keychain "$KC" --sign "Tuner Local Signing" --identifier "$ID" "$APP" || STATUS=$?
     security list-keychains -d user -s "${OLD[@]}"
     [[ -z "${STATUS:-}" ]] || exit $STATUS
 else

@@ -43,6 +43,37 @@ enum SelfTest {
         let n = simulate(fs: 48000, f0: 0, seconds: 1, noise: 0.01)
         print("noise only: \(n.midi < 0 ? "no note (ok)" : "note \(n.midi) (WRONG)")")
         if n.midi >= 0 { failures += 1 }
+        // continuous use on one analyser: loud unpitched playing (chords, pick noise, muting), a pause,
+        // then a soft note. The noise floor must come back down: the note is still seen.
+        do {
+            let feed = tf_create()!; defer { tf_destroy(feed) }
+            tf_configure(feed, 48000)
+            tf_set_channel(feed, 0, 1, 0)
+            let a = Analyser()
+            var rng = SystemRandomNumberGenerator()
+            let fs = 48000.0, block = 256
+            var t = 0, nextTick = 0.0, seen = false
+            var x = [Float](repeating: 0, count: block)
+            let f0 = 110.0   // A2, soft: peak about -34 dBFS
+            while Double(t) / fs < 13 {
+                let sec = Double(t) / fs
+                for i in 0..<block {
+                    let time = Double(t + i) / fs
+                    if sec < 10 { x[i] = 0.3 * Float.random(in: -1...1, using: &rng) }       // 10 s of loud noise
+                    else if sec < 11 { x[i] = 0.0002 * Float.random(in: -1...1, using: &rng) } // 1 s pause
+                    else { x[i] = Float(0.02 * (sin(2 * .pi * f0 * time) + 0.6 * sin(4 * .pi * f0 * time))) }
+                }
+                x.withUnsafeBufferPointer { tf_push(feed, $0.baseAddress!, Int32(block), 1) }
+                t += block
+                while nextTick <= Double(t) / fs {
+                    let r = a.tick(feed: feed, written: tf_write_pos(feed), now: nextTick)
+                    if nextTick > 11, r.active, r.midi == 45 { seen = true }
+                    nextTick += 1.0 / 60
+                }
+            }
+            print("soft note after 10 s of loud noise: \(seen ? "seen (ok)" : "MISSED (sensitivity lost)") floor \(String(format: "%.1f", 20 * log10(max(a.noiseFloor, 1e-9)))) dBFS")
+            if !seen { failures += 1 }
+        }
         // CPU: one analysis
         let t0 = Date()
         let a = Analyser()

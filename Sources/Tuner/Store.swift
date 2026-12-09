@@ -136,8 +136,9 @@ final class Store: ObservableObject {
             if let log, ticks % 30 == 0 {
                 let pk = tf_take_peak(feed)
                 let note = r.midi >= 0 ? "\(Notes.name(r.midi))\(Notes.octave(r.midi))" : "-"
-                log.write(String(format: "t %.1f peak %.1f dBFS written %ld note %@ %+.2f ct %.3f Hz active %d\n", Double(ticks) / 60,
-                                 20 * log10(max(pk, 1e-9)), tf_write_pos(feed), note, r.cents, r.hz, r.active ? 1 : 0).data(using: .utf8)!)
+                log.write(String(format: "t %.1f peak %.1f dBFS floor %.1f dBFS written %ld note %@ %+.2f ct %.3f Hz active %d\n", Double(ticks) / 60,
+                                 20 * log10(max(pk, 1e-9)), 20 * log10(max(a.noiseFloor, 1e-9)), tf_write_pos(feed), note, r.cents, r.hz,
+                                 r.active ? 1 : 0).data(using: .utf8)!)
             }
             if r != last {
                 last = r

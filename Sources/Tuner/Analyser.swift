@@ -17,12 +17,14 @@ final class Analyser {
     static let gatePeak: Float = 0.0016
     static let minClarity: Float = 0.85
     static let hold = 1.2
+    static let floorCeiling: Float = 0.02   // -34 dBFS
 
     var reference: Float = 440
     private(set) var hz: Float = 0, cents: Float = 0, shown: Float = 0, strobe: Float = 0
     private(set) var midi = -1
     private var lastValid = -Double.infinity
     private var floorPk: Float = 0
+    var noiseFloor: Float { floorPk }
     private var buf = [Float](repeating: 0, count: Analyser.window)
 
     func reset() { hz = 0; cents = 0; shown = 0; midi = -1; lastValid = -.infinity; floorPk = 0 }
@@ -49,13 +51,19 @@ final class Analyser {
     func analyse(rate: Double, now: Double) -> Bool {
         var pk: Float = 0
         for v in buf { pk = max(pk, abs(v)) }
-        if pk < Self.gatePeak { return false }            // silence: the last note stays, then fades
+        if pk < Self.gatePeak {                            // silence: the last note stays, then fades
+            floorPk = min(floorPk, pk)                     // and the noise floor comes back down
+            return false
+        }
         var clarity: Float = 0
         let f = buf.withUnsafeBufferPointer {
             tf_mpm_refined($0.baseAddress, Int32(Self.window), rate, Int32(rate / 27.5) + 2, &clarity)
         }
-        // noise of the input: unpitched windows give its level; a note must be 10 dB over it
-        if clarity < 0.5 { floorPk = floorPk <= 0 ? pk : min(pk, floorPk * 1.05) }
+        // noise of the input: unpitched windows give its level; a note must be 10 dB over it.
+        // It falls at once to a quieter window, but rises slowly (about 5 dB a second) and never above
+        // -34 dBFS: strummed chords, pick and muting noise are unpitched too, and with a fast rise and no
+        // way down in silence they used to lift it for good (the tuner got deafer the longer it ran).
+        if clarity < 0.5 { floorPk = min(Self.floorCeiling, floorPk <= 0 ? pk : min(pk, floorPk * 1.01)) }
         if pk < floorPk * 3.2 { return false }
         if f < 27 || f > 1400 || clarity < Self.minClarity { return false }
         hz = (hz > 0 && abs(f - hz) < hz * 0.03) ? hz + 0.6 * (f - hz) : f

@@ -1,5 +1,7 @@
 # Tuner
 
+**Status:** Stable · part of [Selfmade Utilities](https://github.com/bennhouse)
+
 Tiny chromatic tuner for the instrument input of an audio interface. Input only: nothing is ever played
 (the output streams are switched off for its IOProc and zeroed anyway). Normal window, no menu bar item.
 
